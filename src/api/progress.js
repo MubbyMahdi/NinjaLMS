@@ -1,4 +1,6 @@
-const API_URL = "http://localhost:5000/api/progress";
+import { API_BASE_URL } from "./config";
+
+const API_URL = `${API_BASE_URL}/api/progress`;
 
 // Retrieve the logged-in student's progress
 export async function getProgress() {
