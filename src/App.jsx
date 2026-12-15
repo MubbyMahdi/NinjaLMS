@@ -1,10 +1,16 @@
 import React, { useState, useEffect } from "react";
 import Auth from "./pages/Auth";
 import { getCurrentUser, logout } from "./api/auth";
+import { getProgress, completeLesson } from "./api/progress";
+import AdminDashboard from "./pages/admin/AdminDashboard";
+import { getCourses } from "./api/courses";
 import Sidebar from "./Sidebar";
 import CourseCard from "./CourseCard";
 
 export default function App() {
+  const [Courses, setCourses] = useState([]);
+  const [courseLoading, setCourseLoading] = useState(true);
+  const [courseError, setCourseError] = useState("");
   const [selectedCourse, setSelectedCourse] = useState(null);
   const [selectedLesson, setSelectedLesson] = useState(null);
   const [activePage, setActivePage] = useState("Dashboard");
@@ -31,134 +37,41 @@ export default function App() {
       .catch(() => setUser(null))
       .finally(() => setAuthChecking(false));
   }, []);
+  useEffect(() => {
+    if (!user) return;
 
-  const Courses = [
-    {
-      id: 1,
-      title: "React for Beginners",
-      category: "Development",
-      instructor: "Mubarak Mahmoud",
-      description:
-        "Learn React fundamentals, components, props, state, and how to build interactive web applications.",
-      color: "#e8e7ff",
-      icon: "⚛️",
-      lessons: [
-        {
-          id: 101,
-          title: "Introduction to React",
-          duration: "8 min",
-          content:
-            "React is a JavaScript library for building user interfaces. It lets you create reusable components that update when your data changes.",
-        },
-        {
-          id: 102,
-          title: "Understanding Components",
-          duration: "12 min",
-          content:
-            "Components are reusable pieces of your interface. A component can contain HTML-like JSX, JavaScript logic, and other components.",
-        },
-        {
-          id: 103,
-          title: "Props and Data",
-          duration: "15 min",
-          content:
-            "Props allow a parent component to pass information to a child component. They help you reuse components with different data.",
-        },
-        {
-          id: 104,
-          title: "State with useState",
-          duration: "18 min",
-          content:
-            "The useState hook lets a component remember information, such as a selected course or whether a lesson is complete.",
-        },
-      ],
-    },
-    {
-      id: 2,
-      title: "UI/UX Design Fundamentals",
-      category: "Design",
-      instructor: "Mubarak Mahmoud",
-      description:
-        "Explore visual design, user experience, layouts, colors, and accessible interfaces.",
-      color: "#ffe9d8",
-      icon: "🎨",
-      lessons: [
-        {
-          id: 201,
-          title: "What is UI/UX?",
-          duration: "10 min",
-          content:
-            "UI focuses on the interface people see and interact with. UX focuses on the overall experience of using a product.",
-        },
-        {
-          id: 202,
-          title: "Color and Typography",
-          duration: "14 min",
-          content:
-            "Learn how color, font choice, contrast, and spacing help make interfaces clear and readable.",
-        },
-        {
-          id: 203,
-          title: "Designing User Flows",
-          duration: "16 min",
-          content:
-            "A user flow describes the steps someone takes to complete a task in your application.",
-        },
-      ],
-    },
-    {
-      id: 3,
-      title: "JavaScript Mastery",
-      category: "Development",
-      instructor: "Mubarak Mahmoud",
-      description:
-        "Strengthen your JavaScript skills through variables, functions, arrays, objects, and practical examples.",
-      color: "#fff2bf",
-      icon: "💻",
-      lessons: [
-        {
-          id: 301,
-          title: "JavaScript Fundamentals",
-          duration: "10 min",
-          content:
-            "JavaScript adds logic and interactivity to websites. Start with variables, data types, operators, and expressions.",
-        },
-        {
-          id: 302,
-          title: "Functions and Arrays",
-          duration: "18 min",
-          content:
-            "Functions package reusable logic. Arrays store ordered collections of values that you can iterate over and transform.",
-        },
-      ],
-    },
-    {
-      id: 4,
-      title: "Data Analysis Basics",
-      category: "Data",
-      instructor: "Mubarak Mahmoud",
-      description:
-        "Discover how to organize, examine, and interpret data to answer useful questions.",
-      color: "#d9f7e9",
-      icon: "📊",
-      lessons: [
-        {
-          id: 401,
-          title: "Introduction to Data",
-          duration: "9 min",
-          content:
-            "Data analysis begins by asking a question, collecting relevant information, and checking its quality.",
-        },
-        {
-          id: 402,
-          title: "Understanding Charts",
-          duration: "13 min",
-          content:
-            "Bar charts compare categories, line charts show changes over time, and scatter plots help reveal relationships.",
-        },
-      ],
-    },
-  ];
+    getProgress()
+      .then((savedLessons) => {
+        setCompletedLessons(savedLessons);
+      })
+      .catch((error) => {
+        console.error("Could not load progress:", error);
+      });
+  }, [user]);
+  useEffect(() => {
+    if (!user || user.role !== "student") {
+      return;
+    }
+
+    async function loadCourses() {
+      try {
+        setCourseLoading(true);
+        setCourseError("");
+
+        const savedCourses = await getCourses();
+
+        setCourses(savedCourses);
+      } catch (error) {
+        console.error("Could not load courses:", error);
+        setCourseError(error.message);
+      } finally {
+        setCourseLoading(false);
+      }
+    }
+
+    loadCourses();
+  }, [user]);
+
   const totalCourses = Courses.length;
 
   const completedCourses = Courses.filter((course) =>
@@ -190,9 +103,35 @@ export default function App() {
       </div>
     );
   }
-
   if (!user) {
     return <Auth onAuthenticated={setUser} />;
+  }
+
+  if (user.role === "admin") {
+    return <AdminDashboard user={user} onLogout={handleLogout} />;
+  }
+
+  if (courseLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        Loading your courses...
+      </div>
+    );
+  }
+
+  if (courseError) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center gap-4">
+        <p className="text-red-600">{courseError}</p>
+
+        <button
+          onClick={() => window.location.reload()}
+          className="bg-blue-600 text-white px-5 py-2 rounded-lg"
+        >
+          Try Again
+        </button>
+      </div>
+    );
   }
 
   return (
@@ -215,7 +154,7 @@ export default function App() {
             <h1 className="text-3xl font-bold mb-2">Student Dashboard</h1>
 
             <p className="text-gray-600 text-lg mb-6">
-              Welcome back, Student! 👋
+              Welcome back, {user.name}! 👋
             </p>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 mb-8">
@@ -287,16 +226,22 @@ export default function App() {
                 <p className="text-gray-700 mb-6">{selectedLesson.content}</p>
 
                 <button
-                  onClick={() =>
-                    setCompletedLessons((prev) =>
-                      prev.includes(selectedLesson.id)
-                        ? prev
-                        : [...prev, selectedLesson.id],
-                    )
-                  }
-                  className="bg-green-600 hover:bg-green-700 text-white px-5 py-3 rounded-lg"
+                  onClick={async () => {
+                    try {
+                      const savedLessons = await completeLesson(
+                        selectedLesson.id,
+                      );
+                      setCompletedLessons(savedLessons);
+                    } catch (error) {
+                      alert(error.message);
+                    }
+                  }}
+                  disabled={completedLessons.includes(selectedLesson.id)}
+                  className="bg-green-600 hover:bg-green-700 disabled:opacity-60 text-white px-5 py-3 rounded-lg"
                 >
-                  Mark as Completed
+                  {completedLessons.includes(selectedLesson.id)
+                    ? "Completed"
+                    : "Mark as Completed"}
                 </button>
 
                 {completedLessons.includes(selectedLesson.id) && (
